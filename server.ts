@@ -1,6 +1,5 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
-import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
@@ -23,13 +22,11 @@ const SCHOOL_LAT = -6.9999;
 const SCHOOL_LNG = 110.3853;
 const MAX_DISTANCE_M = 50;
 
-async function startServer() {
-  const app = express();
-  const PORT = parseInt(process.env.PORT || '3000', 10);
-  app.use(express.json({ limit: '10mb' }));
-  app.use(cookieParser());
+const app = express();
+app.use(express.json({ limit: '10mb' }));
+app.use(cookieParser());
 
-  // ─── Middleware ──────────────────────────────────────────
+// ─── Middleware ──────────────────────────────────────────
   const requireAuth = (req: any, res: any, next: any) => {
     const token = req.cookies.admin_token;
     if (!token) return res.status(401).json({ error: 'Unauthorized' });
@@ -388,19 +385,26 @@ async function startServer() {
     res.json({ token: session.token, expired_at: session.expired_at });
   });
 
-  // ─── Vite / Static Files ────────────────────────────────
-  if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
-    app.use(vite.middlewares);
-  } else {
-    const publicPath = path.join(process.cwd(), 'dist', 'public');
-    app.use(express.static(publicPath, { maxAge: '1d', index: false }));
-    app.get('*', (req, res) => {
-      res.sendFile(path.join(publicPath, 'index.html'), (err) => { if (err) res.status(404).json({ error: 'Not found' }); });
-    });
+  // ─── Export for Vercel ────────────────────────────────
+  
+export default app;
+
+if (!process.env.VERCEL) {
+  const PORT = parseInt(process.env.PORT || '3000', 10);
+  async function startServer() {
+    if (process.env.NODE_ENV !== 'production') {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
+      app.use(vite.middlewares);
+    } else {
+      const publicPath = path.join(process.cwd(), 'dist', 'public');
+      app.use(express.static(publicPath, { maxAge: '1d', index: false }));
+      app.get('*', (req, res) => {
+        res.sendFile(path.join(publicPath, 'index.html'), (err) => { if (err) res.status(404).json({ error: 'Not found' }); });
+      });
+    }
+
+    app.listen(PORT, '0.0.0.0', () => { console.log(`Server running on http://localhost:${PORT}`); });
   }
-
-  app.listen(PORT, '0.0.0.0', () => { console.log(`Server running on http://localhost:${PORT}`); });
+  startServer();
 }
-
-startServer();
