@@ -7,38 +7,96 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Admin {
-  id            String   @id @default(uuid())
-  username      String   @unique
+// ======================================================
+// Model: User
+// Kolom "role" menyimpan peran pengguna:
+//   - "SUPER_ADMIN" → Tata Usaha (akses penuh)
+//   - "GURU"        → Guru (membuat sesi QR per kelas)
+// ======================================================
+model User {
+  id            String         @id @default(uuid())
+  username      String         @unique
+  nama          String         @default("")
   password_hash String
-  created_at    DateTime @default(now())
+  role          String         @default("GURU") // "SUPER_ADMIN" | "GURU"
+  created_at    DateTime       @default(now())
+
+  qr_sessions    QrSession[]
+  teacher_classes TeacherClass[]
 }
 
-model QrSession {
+// ======================================================
+// Model: TeacherClass
+// Relasi many-to-many antara User (Guru) dengan Kelas.
+// Satu Guru bisa mengampu banyak kelas.
+// ======================================================
+model TeacherClass {
   id         String   @id @default(uuid())
-  token      String   @unique
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  kelas      String
   created_at DateTime @default(now())
-  expired_at DateTime
+
+  @@unique([user_id, kelas])
 }
 
+// ======================================================
+// Model: QrSession
+// Sesi QR Code yang dibuat oleh Guru untuk presensi.
+// Setiap session terikat ke satu kelas tertentu.
+// ======================================================
+model QrSession {
+  id            String   @id @default(uuid())
+  token         String   @unique
+  kelas         String   @default("")
+  created_at    DateTime @default(now())
+  expired_at    DateTime
+
+  created_by_id String?
+  created_by    User?    @relation(fields: [created_by_id], references: [id])
+}
+
+// ======================================================
+// Model: Student
+// Data siswa, berelasi one-to-many dengan Attendance.
+// ======================================================
 model Student {
   id         String   @id @default(uuid())
   nis        String   @unique
   nama_siswa String
   kelas      String
-  keterangan String?  // Tambahkan tanda tanya (?) agar bersifat opsional
-  status     String?  // Tambahkan tanda tanya (?) agar bersifat opsional
+  keterangan String?
+  status     String?
   created_at DateTime @default(now())
+
   attendances Attendance[]
 }
 
+// ======================================================
+// Model: Attendance
+// Catatan presensi siswa.
+// Status: "HADIR" | "IZIN" | "SAKIT" | "INVALID" | "ALPA"
+// ======================================================
 model Attendance {
   id        String   @id @default(uuid())
   nis       String
   student   Student  @relation(fields: [nis], references: [nis])
+  kelas     String   @default("")
   timestamp DateTime @default(now())
-  latitude  Float
-  longitude Float
-  distance  Float
-  status    String   // "VALID" or "INVALID"
+  latitude  Float?
+  longitude Float?
+  distance  Float?
+  status    String   // "HADIR" | "IZIN" | "SAKIT" | "INVALID" | "ALPA"
+}
+
+// ======================================================
+// Model: Holiday
+// Kalender hari libur sekolah.
+// Sistem tidak menghitung ALPA pada tanggal ini.
+// ======================================================
+model Holiday {
+  id          String   @id @default(uuid())
+  date        DateTime @unique
+  description String
+  created_at  DateTime @default(now())
 }
